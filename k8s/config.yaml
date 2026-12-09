@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebook-config
+  namespace: carebook
+data:
+  APP_VERSION: "k8s"
+  FAIL_RATE: "0"
+  REDIS_URL: "redis://redis:6379/0"
+  RETENTION_DAYS: "30"
+  SMTP_HOST: "mailpit"
+  SMTP_PORT: "1025"
+  SMTP_STARTTLS: "false"
+  REMINDER_LEAD_MINUTES: "1440"
+  PUBLIC_BASE_URL: "http://localhost:8080"
+  EMAIL_MAX_ATTEMPTS: "6"
