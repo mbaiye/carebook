@@ -1,0 +1,112 @@
+# Only the gateway is published. Everything else stays on the private network.
+
+services:
+  gateway:
+    image: ${REGISTRY:-carebook}/carebook-gateway:${IMAGE_TAG:-dev}
+    build: services/gateway
+    ports:
+      - "${PUBLIC_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+
+  web:
+    image: ${REGISTRY:-carebook}/carebook-web:${IMAGE_TAG:-dev}
+    build: services/web
+
+  api:
+    image: ${REGISTRY:-carebook}/carebook-api:${IMAGE_TAG:-dev}
+    build: services/api
+    environment:
+      APP_VERSION: ${IMAGE_TAG:-dev}
+      DATABASE_URL: postgresql://carebook:${POSTGRES_PASSWORD:?copy .env.example to .env}@db:5432/carebook
+      REDIS_URL: redis://redis:6379/0
+      FAIL_RATE: ${FAIL_RATE:-0}
+      # Set to http://jaeger:4318 in .env to send traces to Jaeger (monitoring profile).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    image: ${REGISTRY:-carebook}/carebook-worker:${IMAGE_TAG:-dev}
+    build: services/worker
+    environment:
+      DATABASE_URL: postgresql://carebook:${POSTGRES_PASSWORD:?copy .env.example to .env}@db:5432/carebook
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Carebook <bookings@carebook.example>}
+      REMINDER_LEAD_MINUTES: ${REMINDER_LEAD_MINUTES:-1440}
+      EMAIL_MAX_ATTEMPTS: ${EMAIL_MAX_ATTEMPTS:-6}
+      EMAIL_RETRY_BASE_SECONDS: ${EMAIL_RETRY_BASE_SECONDS:-30}
+      # Where links in emails point.
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      api: { condition: service_healthy }
+      mailpit: { condition: service_started }
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: carebook
+      POSTGRES_DB: carebook
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebook -d carebook"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # A fake inbox: every email the worker sends lands here. Open http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Monitoring: docker compose --profile monitoring up -d
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  # Traces: open http://localhost:16686. Set OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318 in .env.
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:16686:16686"
+
+  grafana:
+    image: grafana/grafana:12.1.0
+    profiles: [monitoring]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  dbdata:
