@@ -1,0 +1,40 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: carebook, POSTGRES_PASSWORD: ci-only, POSTGRES_DB: carebook }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U carebook" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            services/api/requirements-dev.txt
+            services/worker/requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+        working-directory: services/api
+      - name: API tests, in-memory store
+        run: python -m pytest -q
+        working-directory: services/api
+      - name: API tests, PostgreSQL (also runs every migration)
+        run: python -m pytest -q
+        working-directory: services/api
+        env:
+          DATABASE_URL: postgresql://carebook:ci-only@localhost:5432/carebook
+      - name: Worker tests
+        run: pip install -r requirements-dev.txt && python -m pytest -q tests
+        working-directory: services/worker

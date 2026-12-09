@@ -1,0 +1,6 @@
+prometheus-client==0.25.*
+psycopg[binary]==3.3.*
+redis==7.*
+tzdata
+opentelemetry-sdk==1.*
+opentelemetry-exporter-otlp-proto-http==1.*

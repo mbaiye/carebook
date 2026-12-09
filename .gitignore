@@ -1,0 +1,16 @@
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+node_modules
+.next
+.env
+.terraform/
+*.tfstate*
+*.tfvars
+!example.tfvars
+id_ed25519*
+kubeconfig
+*.kubeconfig
+ansible/secrets/
+terraform/backend.hcl

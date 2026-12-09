@@ -1,0 +1,11 @@
+fastapi==0.136.*
+uvicorn==0.46.*
+prometheus-client==0.25.*
+psycopg[binary,pool]==3.3.*
+redis==7.*
+alembic==1.*
+sqlalchemy==2.*
+pyjwt==2.*
+tzdata
+opentelemetry-sdk==1.*
+opentelemetry-exporter-otlp-proto-http==1.*
