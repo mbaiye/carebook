@@ -1,0 +1,166 @@
+name: carebook
+
+services:
+  gateway:
+    image: ${REGISTRY:-carebook}/carebook-gateway:${IMAGE_TAG:-dev}
+    build:
+      context: .\services\gateway
+      dockerfile: Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "nginx", "-t"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    labels:
+      app: gateway
+      com.carebook.component: application
+
+  web:
+    image: ${REGISTRY:-carebook}/carebook-web:${IMAGE_TAG:-dev}
+    build:
+      context: .\services\web
+      dockerfile: Dockerfile
+    environment:
+      HOSTNAME: 0.0.0.0
+      NEXT_TELEMETRY_DISABLED: "1"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    labels:
+      app: web
+      com.carebook.component: application
+
+  api:
+    image: ${REGISTRY:-carebook}/carebook-api:${IMAGE_TAG:-dev}
+    build:
+      context: .\services\api
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://carebook:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/carebook
+      REDIS_URL: redis://redis:6379/0
+      APP_VERSION: ${IMAGE_TAG:-dev}
+      APP_ENV: development
+      APP_SECRET: ${APP_SECRET:-}
+      FAIL_RATE: ${FAIL_RATE:-0}
+      COOKIE_SECURE: ${COOKIE_SECURE:-auto}
+      LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-10}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+      BOOKING_HORIZON_DAYS: ${BOOKING_HORIZON_DAYS:-365}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    labels:
+      app: api
+      com.carebook.component: application
+
+  worker:
+    image: ${REGISTRY:-carebook}/carebook-worker:${IMAGE_TAG:-dev}
+    build:
+      context: .\services\worker
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql://carebook:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/carebook
+      REDIS_URL: redis://redis:6379/0
+      APP_SECRET: ${APP_SECRET:-}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_STARTTLS: "false"
+      EMAIL_FROM: ${EMAIL_FROM:-Carebook <bookings@carebook.example>}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      REMINDER_LEAD_MINUTES: ${REMINDER_LEAD_MINUTES:-1440}
+      EMAIL_MAX_ATTEMPTS: ${EMAIL_MAX_ATTEMPTS:-6}
+      EMAIL_RETRY_BASE_SECONDS: ${EMAIL_RETRY_BASE_SECONDS:-30}
+      POLL_SECONDS: ${POLL_SECONDS:-5}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/metrics', timeout=3)"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    labels:
+      app: worker
+      com.carebook.component: application
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: carebook
+      POSTGRES_USER: carebook
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U carebook -d carebook"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    labels:
+      app: db
+      com.carebook.component: dependency
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    labels:
+      app: redis
+      com.carebook.component: dependency
+
+  mailpit:
+    image: axllent/mailpit:v1.34.0
+    ports:
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+    labels:
+      app: mailpit
+      com.carebook.component: dependency
+
+volumes:
+  dbdata:

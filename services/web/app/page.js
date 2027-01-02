@@ -91,7 +91,7 @@ export default function Home() {
     <main>
       <nav className="top"><span /><a href="/staff">Staff sign-in</a></nav>
       <h1>Carebook</h1>
-      <p className="lead">Book a clinic appointment in under a minute.</p>
+      <p className="lead">Book a clinic appointment in under a minute. Reschedule or cancel any time from your confirmation email.</p>
 
       {booked ? (
         <section className="card" aria-live="polite">

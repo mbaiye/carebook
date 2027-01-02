@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: carebook-config
+  namespace: carebook
+  labels:
+    app.kubernetes.io/part-of: carebook
+data:
+  # PostgreSQL keeps the same database and username used by Compose.
+  POSTGRES_DB: carebook
+  POSTGRES_USER: carebook
+
+  # Internal service DNS names resolve within the carebook namespace.
+  REDIS_URL: redis://redis.carebook.svc.cluster.local:6379/0
+  SMTP_HOST: mailpit.carebook.svc.cluster.local
+  SMTP_PORT: "1025"
+  SMTP_STARTTLS: "false"
+
+  # API application settings.
+  APP_VERSION: dev
+  APP_ENV: development
+  FAIL_RATE: "0"
+  COOKIE_SECURE: auto
+  LOGIN_MAX_FAILURES: "10"
+  LOGIN_LOCK_MINUTES: "15"
+  BOOKING_HORIZON_DAYS: "365"
+
+  # Worker settings. Links in emails reach the gateway on the kind host port.
+  EMAIL_FROM: "Carebook <bookings@carebook.example>"
+  PUBLIC_BASE_URL: http://localhost:8080
+  REMINDER_LEAD_MINUTES: "1440"
+  EMAIL_MAX_ATTEMPTS: "6"
+  EMAIL_RETRY_BASE_SECONDS: "30"
+  POLL_SECONDS: "5"
+  RETENTION_DAYS: "30"
+
+  # Next.js runtime settings.
+  HOSTNAME: 0.0.0.0
+  NEXT_TELEMETRY_DISABLED: "1"
